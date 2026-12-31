@@ -10,18 +10,23 @@ wss.on('connection', ws => {
     id = 1; while (room.has(id)) id++;
     code = c; room.set(id, ws);
     ws.send(JSON.stringify({ t: 'code', code }));
+    console.log('join', code[0] === 'P' ? code : 'private', 'players', room.size);
   };
   ws.on('message', (data, binary) => {
     if (Date.now() - since > 1000) { since = Date.now(); count = 0; }
     if (++count > 60) return;
     if (binary) {
       const out = Buffer.concat([Buffer.from([id || 0]), data]);
-      if (code) others().forEach(s => s.send(out));
+      if (code && code[0] !== 'P') others().forEach(s => s.send(out));
       return;
     }
     let m; try { m = JSON.parse(data); } catch { return; }
     if (!m) return;
-    if (m.t === 'host' && !code) {
+    if (m.t === 'public' && !code) {
+      let n = 1; while (rooms.has('P' + n) && rooms.get('P' + n).size >= 10) n++;
+      if (!rooms.has('P' + n)) rooms.set('P' + n, new Map());
+      enter('P' + n);
+    } else if (m.t === 'host' && !code) {
       const c = String(crypto.randomInt(100000, 1000000));
       if (!rooms.has(c)) { rooms.set(c, new Map()); enter(c); }
     } else if (m.t === 'join' && !code) {
