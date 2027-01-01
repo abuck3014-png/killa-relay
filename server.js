@@ -3,6 +3,7 @@ const web = http.createServer((q, r) => r.end('killa relay is up'));
 const wss = new WebSocketServer({ server: web, maxPayload: 2048 });
 const rooms = new Map(), banned = new Set();
 const admins = (process.env.ADMINS || '').split(',').map(a => a.trim());
+const roleOf = u => admins[0] === u && u ? 'OWNER' : u && admins.includes(u) ? 'CO-OWNER' : '';
 wss.on('connection', ws => {
   let uid = '', code, id, tries = 0, count = 0, since = Date.now();
   const others = () => [...(rooms.get(code) || [])].filter(([i]) => i !== id).map(([, s]) => s);
@@ -11,7 +12,7 @@ wss.on('connection', ws => {
     id = 1; while (room.has(id)) id++;
     code = c; room.set(id, ws);
     ws.uid = uid;
-    ws.send(JSON.stringify({ t: 'code', code, you: uid, admin: admins.includes(uid) }));
+    ws.send(JSON.stringify({ t: 'code', code, you: uid, admin: admins.includes(uid), role: roleOf(uid) }));
     console.log('join', code[0] === 'P' ? code : 'private', 'players', room.size);
   };
   ws.on('message', (data, binary) => {
@@ -45,7 +46,7 @@ wss.on('connection', ws => {
       if (room && room.size < 10) enter(String(m.code));
       else { ws.send('{"t":"no"}'); if (++tries > 4) ws.close(); }
     } else if (m.t === 'p' && code && Array.isArray(m.d) && m.d.length === 9) {
-      const out = JSON.stringify({ t: 'p', id, d: m.d.map(Number) });
+      const out = JSON.stringify({ t: 'p', id, d: m.d.map(Number), c: Array.isArray(m.c) ? m.c.slice(0, 4).map(Number) : [], role: roleOf(uid) });
       others().forEach(s => s.send(out));
     }
   });
